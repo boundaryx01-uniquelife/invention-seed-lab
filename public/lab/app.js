@@ -41,7 +41,7 @@ const store = {
     if (!S.db) { S.failed.add(key); say("이 화면에서는 저장이 안 돼요. Claude에 로그인한 화면에서 열어 주세요"); throw { code: "no_db" }; }
     const { id: _, ...body } = data;
     try { await S.db.doc(key).set(JSON.parse(JSON.stringify(body))); S.unsaved.delete(key); refresh(); }
-    catch (e) { S.failed.add(key); console.warn("save", e?.code); say("저장하지 못했어요. 카드에서 다시 저장을 눌러 주세요"); refresh(); throw e; }
+    catch (e) { S.failed.add(key); console.warn("save", e?.code); say(col === "ideas" ? "저장하지 못했어요. 카드에서 다시 저장을 눌러 주세요" : "저장하지 못했어요. 잠시 뒤 다시 눌러 주세요"); refresh(); throw e; }
   },
   async del(col, id) { const old = S[col].get(id); S[col].delete(id); S.unsaved.delete(`${col}/${id}`); S.failed.delete(`${col}/${id}`); refresh(); try { if (S.db) await S.db.doc(`${col}/${id}`).delete(); } catch { if (old) S[col].set(id, old); say("지우지 못했어요"); refresh(); } },
 };
@@ -131,7 +131,7 @@ ${JSON.stringify({ ...clean(i), level: i.level })}
 ${painText(p)}
 </불편>` : ""}
 항목별 점수: ${JSON.stringify(i.my?.scores || i.ai?.scores || {})}
-심사 의견: ${JSON.stringify(arr(i.ai?.judges).map((j) => [j.role, j.bad, j.fix]))}${i.my?.memo ? `\n선생님 메모: ${i.my.memo}` : ""}${want ? `\n이번에 바라는 것: ${want}` : ""}${labText(i.id) ? `\n랩에서 나온 것(사람이 잰 숫자가 가장 믿을 만하다. 풀린 문제의 고칠 길은 꼭 넣는다):\n${labText(i.id)}` : ""}${found ? `\n다시 찾은 이미 있는 것: ${JSON.stringify(found)}` : ""}
+심사 의견: ${JSON.stringify(arr(i.ai?.judges).map((j) => [j.role, j.bad, j.fix]))}${i.my?.memo ? `\n선생님 메모: ${i.my.memo}` : ""}${want ? `\n이번에 바라는 것: ${want}` : ""}${labText(i.id) ? `\n랩에서 나온 것(사람이 잰 숫자가 가장 믿을 만하다. 풀린 문제의 고칠 길은 꼭 넣고, 재서 통과한 구조는 바꾸지 않는다. problem은 지금 문장을 그대로 둔다. 선생님이 좁힌 문장일 수 있다):\n${labText(i.id)}` : ""}${found ? `\n다시 찾은 이미 있는 것: ${JSON.stringify(found)}` : ""}
 하는 일: 점수가 가장 낮은 두 항목을 올리는 쪽으로 구조를 실제로 고친다. 공짜 방법보다 숫자로 나아야 하고 셈이 맞아야 한다. 말만 바꾸고 구조를 못 바꿨으면 summary에 "못 고쳤다"고 쓴다. prior에는 원래 있던 것과 "다시 찾은 이미 있는 것"에서만 옮긴다. 새 이름이나 주소를 지어내지 않는다.
 답: {"summary":"무엇을 어떻게 바꿨나 2문장","changes":["바꾼 점"],"idea":${SHAPE},"experiment":["탐구 실험 순서. 바꿀 것, 같게 할 것, 잴 것"],"contest":{"gwa":"과학발명품경진대회에서 내세울 점","jeon":"학생발명전시회에서 내세울 점"},"guide":["학생을 지도할 때 물어볼 말"],"first":"돈 안 들이고 가장 먼저 해 볼 시험과 그만둘 기준"}
 ${RULE}`,
@@ -355,7 +355,7 @@ function devFull(i) {
 /* ── 문제 해결 랩 ── */
 const KINDS = ["겪는 일", "공짜 방법", "이미 있나", "정말 되나", "다른 곳", "재어 봤나", "규정"];
 const SURE = { "짐작": "slate", "찾아봄": "sky", "계산만 함": "amber", "재 봄": "green" };
-const NEXT = { keep: ["계속하기", "green", "이 문제는 풀렸어요"], fix: ["고치기", "amber", "다른 길로 고쳐요"], narrow: ["좁히기", "sky", "누구를 위한 것인지 좁혀요"], stop: ["그만두기", "rose", "접는 것을 권해요"] };
+const NEXT = { keep: ["계속하기", "green", "이 문제는 풀렸어요"], fix: ["고치기", "amber", "다른 길로 고쳐요"], narrow: ["좁히기", "sky", "누구를 위한 것인지 좁혀요"], stop: ["그만두기", "rose", "이대로는 접는 것을 권해요"] };
 const of = (col, id) => [...S[col].values()].filter((x) => x.idea === id);
 const probsOf = (id) => of("probs", id).sort((a, b) => (a.rank || 9) - (b.rank || 9) || String(a.created).localeCompare(b.created));
 const triesOf = (id) => of("tries", id).sort((a, b) => String(b.at).localeCompare(a.at));
@@ -369,18 +369,19 @@ const lastTry = (p) => triesOf(p.idea).find((t) => t.prob === p.id && t.how === 
 const stage = (i) => { const p = curProb(i); if (!p || p.state !== "open") return 1; if (!pathOf(p)) return 2; return lastTry(p) && !S.again ? 5 : 3; };
 const DO = { 1: "가장 큰 문제점 고르기", 2: "고칠 길 고르기", 3: "직접 해 보고 숫자 적기", 5: "다음 할 일 정하기" };
 const nowText = (i) => { const p = curProb(i), k = stage(i), t = pathOf(p)?.test; return probsOf(i.id).length && !openOf(i.id).length ? "큰 문제를 다 봤어요. 고친 내용을 넣을 차례예요" : k === 3 && t ? `${t.min}분 시험: ${t.what}` : k > 1 ? `${DO[k]}: ${p.text}` : openOf(i.id)[0] ? `문제점 풀기: ${openOf(i.id)[0].text}` : DO[1]; };
+const addable = (id) => probsOf(id).filter((p) => p.state === "solved" && pathOf(p) && !pathOf(p).narrow && !p.old && !triesOf(id).find((t) => t.prob === p.id && t.how === pathOf(p).how)?.asis);
 const labTag = (i) => probsOf(i.id).length ? `<span class="b ${openOf(i.id).length ? "rose" : "green"}">남은 문제 ${openOf(i.id).length}개</span>${measured(i.id) ? `<span class="b green">재 본 것 ${measured(i.id)}번</span>` : ""}` : "";
 const oldBox = (id) => oldOf(id).length ? box("앞 회의에서 떨어진 답과 겹쳐요", `<ul class="dot">${oldOf(id).map((o) => `<li>${esc(o.same)} (${esc(o.round.replace("R", ""))}회 회의): ${esc(o.reason)}</li>`).join("")}</ul>`, "warn") : "";
 const labText = (id) => probsOf(id).map((p) => { const h = pathOf(p), ts = triesOf(id).filter((t) => t.prob === p.id); return `- 문제점(${p.state === "solved" ? "풀림" : p.state === "later" ? "미룸" : "남음"}, ${p.sure}): ${p.text}. ${p.why}${h ? ` 고른 길: ${h.how}` : ""}${ts.map((t) => ` 해 본 결과: ${t.how} → ${t.val != null ? `${t.test?.measure || ""} ${t.val}${t.test?.unit || ""}` : ""} ${t.note || ""} (${NEXT[t.next]?.[0] || ""})`).join("")}`; }).concat(oldOf(id).map((o) => `- 앞 회의에서 떨어진 까닭: ${o.reason}`)).join("\n");
 
-const labCard = (i) => `<article class="card idea"><div class="meta"><span class="cat">${esc(i.category)}</span><span class="sp"></span>${labTag(i)}${stars(i)}</div><h3>${esc(i.title)}</h3><p class="todo">${ic("play")}<span><b>할 일</b> ${esc(nowText(i))}</span></p><div class="btns"><button class="p" data-a="dev" data-id="${esc(i.id)}">이어서 하기</button><button data-a="labOff" data-id="${esc(i.id)}">쉬어 두기</button></div></article>`;
+const labCard = (i) => `<article class="card idea"><div class="meta"><span class="cat">${esc(i.category)}</span><span class="sp"></span>${labTag(i)}${stars(i)}</div><h3>${esc(i.title)}</h3><p class="todo">${ic("play")}<span><b>할 일</b> ${esc(nowText(i))}</span></p><div class="btns"><button class="p" data-a="dev" data-id="${esc(i.id)}">이어서 하기</button><button data-a="labOff" data-id="${esc(i.id)}">잠시 빼 두기</button></div></article>`;
 const labHome = () => { const l = labsOn(); if (!l.length) return ""; const i = l[0];
   return `<section class="card cont"><div class="meta"><h2>${ic("play")}하던 아이디어 이어서</h2><span class="sp"></span>${labTag(i)}</div><h3>${esc(i.title)}</h3><p class="todo"><span><b>할 일</b> ${esc(nowText(i))}</span></p><div class="btns"><button class="p" data-a="dev" data-id="${esc(i.id)}">이어서 하기</button>${l.slice(1, 3).map((x) => `<button data-a="dev" data-id="${esc(x.id)}">${esc(x.title)}</button>`).join("")}${l.length > 3 ? `<a class="btn" href="#dev">${l.length}개 모두 보기</a>` : ""}</div></section>`; };
 
 function labView(i) {
   const p = curProb(i), real = stage(i), k = S.back && S.back < real ? S.back : real, h = pathOf(p), ps = probsOf(i.id), done = ps.length && !openOf(i.id).length;
   const st = [[1, "문제점", "search"], [2, "고칠 길", "key-round"], [3, "해 보기", "flask-conical"], [4, "결과", "ruler"], [5, "다음 할 일", "compass"]];
-  return `<div class="lab"><div class="lt"><h2>${esc(i.title)}</h2><p>${esc(i.core)}</p><div class="meta">${badge(i.status)}${stars(i)}${labTag(i) || `<span class="b slate">아직 문제점을 안 찾았어요</span>`}<span class="b slate">AI가 낸 해결책</span></div>${oldOf(i.id).length ? `<p class="why">${ic("triangle-alert")}앞 회의에서 떨어진 답과 겹쳐요. ${esc(oldOf(i.id)[0].reason)}</p>` : ""}</div>
+  return `<div class="lab"><div class="lt"><h2>${esc(i.title)}</h2><p>${esc(i.core)}</p><div class="meta">${badge(i.status)}${stars(i)}${labTag(i) || `<span class="b slate">아직 문제점을 안 찾았어요</span>`}<span class="b slate">AI가 낸 해결책</span></div>${i.status === "failed" ? `<p class="why">${ic("triangle-alert")}실패 목록에 있는 아이디어예요. <button data-a="revive">다시 살리기</button></p>` : ""}${oldOf(i.id).length ? `<p class="why">${ic("triangle-alert")}앞 회의에서 떨어진 답과 겹쳐요. ${esc(oldOf(i.id)[0].reason)}</p>` : ""}</div>
   <ol class="st">${st.map(([n, t, c]) => { const cls = n === k || (k === 3 && n === 4) ? "now" : n < real && !done ? "ok" : ""; return `<li class="${cls}">${n < 3 && n < real && !done ? `<button data-a="back" data-v="${n}">${ic(c)}${n}. ${t}</button>` : `<span${n === k ? ' aria-current="step"' : ""}>${ic(c)}${n}. ${t}</span>`}</li>`; }).join("")}</ol>
   ${k > 1 && p ? `<p class="dn">${ic("search")}<span><b>문제점</b> ${esc(p.text)}</span></p>` : ""}${k > 2 && h ? `<p class="dn">${ic("key-round")}<span><b>고칠 길</b> ${esc(h.how)}</span></p>` : ""}
   ${jobBox()}
@@ -388,7 +389,7 @@ function labView(i) {
   ${fold("deep", "messages-square", `Duet이나 Muse에게 더 물어보기${of("asks", i.id).some((a) => a.reply && !a.seen) ? ` <span class="b green">답 도착</span>` : ""}`, deep(i, p))}
   ${fold("tries", "history", `해 본 기록 ${triesOf(i.id).length}개`, tryList(i))}
   ${fold("ready", "list-checks", "대회에 내기 전 볼 것", ready(i))}
-  ${fold("all", "layout-dashboard", "아이디어 전체 보기 (평가, 버전, 비슷한 것)", devFull(i))}</div>`;
+  ${fold("all", "layout-dashboard", "아이디어 전체 보기 (평가, 다시 채점, 버전, 복사, 지우기)", devFull(i))}</div>`;
 }
 const fold = (k, i, t, h) => `<details class="fold" data-fold="${k}"${S.fold.has(k) ? " open" : ""}><summary>${ic(i)}<span>${t}</span></summary>${h}</details>`;
 const sureTag = (p) => `<span class="b ${SURE[p.sure] || "slate"}">${esc(p.sure || "짐작")}${p.old ? " (고치기 전)" : ""}</span>`;
@@ -397,7 +398,7 @@ function labProbs(i, ps) {
   const mine = `<details class="own"><summary>내가 걱정하는 점 적기</summary><textarea id="d-prob" data-d="myProb" rows="2" placeholder="예: 비 오는 날에도 될까?">${esc(S.draft.myProb || "")}</textarea><button data-a="addProb">문제점에 넣기</button></details>`;
   if (!ps.length) return `<h2>이 아이디어의 문제점 찾기</h2><p class="dim">이것이 안 풀리면 떨어진다 싶은 것 3개를 찾아요.</p><button class="p big" data-a="findProbs">${ic("sparkles")}AI로 문제점 3개 찾기</button>${arr(i.ai?.judges).length ? `<button data-a="judgeProbs">심사 때 나온 걱정으로 바로 시작하기</button>` : ""}${mine}`;
   const sel = S.probs.get(S.sel)?.idea === i.id ? S.sel : (openOf(i.id)[0] || ps[0]).id, on = S.probs.get(sel);
-  return `<h2>먼저 풀 문제점을 골라 주세요</h2><p class="dim">싸게 알 수 있는 것부터 놓았어요. 하나라도 안 풀리면 접는 게 나은 문제들이에요.</p><div class="pk" role="group" aria-label="문제점">${ps.map((p) => `<button data-a="sel" data-id="${esc(p.id)}" aria-pressed="${p.id === sel}"><b>${esc(p.text)}</b><span class="tags"><span class="b violet">${esc(p.kind)}</span>${sureTag(p)}${p.state === "solved" ? `<span class="b green">풀림</span>` : p.state === "later" ? `<span class="b slate">미룸</span>` : ""}</span></button>`).join("")}</div>
+  return `<h2>먼저 풀 문제점을 골라 주세요</h2><p class="dim">하나라도 안 풀리면 접는 게 나은 문제들이에요. 싸게 알 수 있는 것부터 놓았어요. 평가와 버전은 맨 아래에 있어요.</p><div class="pk" role="group" aria-label="문제점">${ps.map((p) => `<button data-a="sel" data-id="${esc(p.id)}" aria-pressed="${p.id === sel}"><b>${esc(p.text)}</b><span class="tags"><span class="b violet">${esc(p.kind)}</span>${sureTag(p)}${p.state === "solved" ? `<span class="b green">풀림</span>` : p.state === "later" ? `<span class="b slate">미룸</span>` : ""}</span></button>`).join("")}</div>
   ${on ? `<div class="box"><h4>왜 큰 문제일까</h4><p>${esc(on.why)}</p>${srcs(on.src)}</div>` : ""}<button class="p big" data-a="takeProb" data-id="${esc(sel)}">${on?.state === "open" ? "이 문제 풀기" : "이 문제 다시 풀기"}</button><div class="btns"><button data-a="findProbs">${ic("sparkles")}문제점 더 찾기</button></div>${mine}`;
 }
 function labPaths(i, p) {
@@ -411,12 +412,12 @@ function labPaths(i, p) {
 const bandText = (bs, n, u) => { const a = n ? bs[n - 1].to : null, b = bs[n].to; return a == null ? `${b}${u}보다 작으면` : b == null ? `${a}${u} 이상이면` : `${a}${u}부터 ${b}${u} 전까지`; };
 const bands = (t, on) => `<ul class="bd">${t.bands.map((b, n) => `<li class="${NEXT[b.next][1]}${on === n ? " on" : ""}"><b>${esc(bandText(t.bands, n, t.unit))}</b><span><em>${NEXT[b.next][0]}</em> ${esc(b.say)}</span></li>`).join("")}</ul>`;
 function labTest(i, p, h) {
-  const t = h.test; const alt = `<div class="btns lk2"><button data-a="cant">${t ? "못 재겠어요" : "다른 방법"}</button><button data-a="back" data-v="2">다른 길 고르기</button></div>${S.cant ? `<div class="box"><h4>이렇게 바꿀 수 있어요</h4><div class="btns"><button data-a="smaller">${ic("sparkles")}AI로 더 작은 시험 만들기</button>${t ? `<button data-a="noNum">숫자 없이 본 것만 적기</button>` : ""}<button data-a="later">이 문제는 미루고 다음 문제로</button></div></div>` : ""}`;
+  const t = h.test; const alt = `<div class="btns lk2"><button data-a="cant">${t ? "못 재겠어요" : "다른 방법"}</button><button data-a="back" data-v="2">다른 길 고르기</button></div>${S.cant ? `<div class="box"><h4>이렇게 바꿀 수 있어요</h4><div class="btns"><button data-a="smaller">${ic("sparkles")}AI로 더 작은 시험 만들기</button>${t ? `<button data-a="noNum">숫자 없이 본 것만 적기</button>` : ""}<button data-a="openDeep">${ic("messages-square")}Duet에 맡기기</button><button data-a="later">이 문제는 미루고 다음 문제로</button></div></div>` : ""}`;
   const free = `<label>본 것이나 들은 말<textarea id="d-note" data-d="note" rows="2" placeholder="예: 세 번째부터 헐거워졌다. 써 본 분이 무겁다고 했다">${esc(S.draft.note || "")}</textarea></label><p>그래서 어떻게 할까요?</p><div class="btns">${Object.entries(NEXT).map(([n, [w, c]]) => `<button data-a="saveNote" data-v="${n}">${w}</button>`).join("")}</div>`;
   if (!t || S.noNum) return `<h2>${ic("flask-conical")}해 보고 본 것 적기</h2>${t ? para(t.what) : `<p class="dim">이 길에는 아직 시험이 없어요. 직접 해 본 것을 적거나 AI로 작은 시험을 만들어 보세요.</p>`}${free}${t ? `<button data-a="noNum">숫자로 적기</button>` : alt}`;
   return `<h2>${ic("flask-conical")}해 보기 <small>${t.min}분</small></h2><p class="core">${esc(t.what)}</p>${t.safe ? `<p class="why">${ic("triangle-alert")}${esc(t.safe)}</p>` : ""}<p><b class="lb">준비물</b> ${esc(t.items.join(", ") || "없음")}</p>
   <h3 class="lb">결과에 따라 이렇게 해요</h3>${bands(t)}
-  <div class="rs"><label for="d-val">${ic("ruler")}<b>결과</b> ${esc(t.measure)}</label><span class="iv"><input id="d-val" data-d="val" type="number" inputmode="decimal" step="any" value="${esc(S.draft.val ?? "")}"><b>${esc(t.unit)}</b></span></div>
+  <div class="rs"><label for="d-val">${ic("ruler")}<b>결과</b> ${esc(t.measure)}</label><span class="iv"><input id="d-val" data-d="val" type="number" inputmode="decimal" step="any" min="0" value="${esc(S.draft.val ?? "")}"><b>${esc(t.unit)}</b></span></div>
   <label class="own">본 것 한 줄 (안 적어도 돼요)<input id="d-note" data-d="note" value="${esc(S.draft.note || "")}"></label>
   <button class="p big" data-a="saveVal">결과 저장하고 다음 할 일 보기</button>${alt}
   <details class="own"><summary>계산에 쓴 가정과 공짜 방법으로 견주기</summary>${box("가정", para(t.assume || "적힌 것이 없어요"))}${box("공짜 방법으로도 해 보기", para(t.free))}</details>`;
@@ -425,18 +426,18 @@ function labNext(i, p, h) {
   const t = lastTry(p); const [w, c, d] = NEXT[t.next] || NEXT.fix; const more = openOf(i.id).filter((x) => x.id !== p.id).length; const nx = more ? "다음 문제점 풀기" : "마치고 정리하기";
   const nar = `<label class="own">좁힌 불편 문장<textarea id="d-narrow" data-d="narrow" rows="3">${esc(S.draft.narrow || h.narrow || i.problem)}</textarea></label><button class="p big" data-a="doNarrow">이 문장으로 좁히고 ${nx}</button>`;
   return `<div class="vd ${c}"><span class="b ${c}">${w}</span><h2>${d}</h2>${t.val != null ? `<p class="core">${esc(t.test?.measure || "")}: <b>${t.val}${esc(t.test?.unit || "")}</b></p>` : ""}<p>${esc(t.say || t.note)}</p>${t.say && t.note ? `<p class="dim">본 것: ${esc(t.note)}</p>` : ""}</div>
-  ${t.next === "keep" ? (h.narrow ? nar : `<button class="p big" data-a="solved">${nx}</button>`) : t.next === "narrow" ? nar : t.next === "fix" ? `<button class="p big" data-a="retry">다른 길 고르기</button>` : `<button class="big rose" data-a="quit">${S.draft.quit === i.id ? "정말 실패 목록으로 보내기" : "그만두고 실패 목록으로 보내기"}</button><button data-a="retry">그래도 다른 길 찾아보기</button>`}
+  ${t.next === "keep" ? (h.narrow ? nar : `<button class="p big" data-a="solved">${nx}</button>`) : t.next === "narrow" ? nar : t.next === "fix" ? `<button class="p big" data-a="retry">다른 길 고르기</button>` : `<button class="p big" data-a="retry">다른 길 고르기</button><button class="rose" data-a="quit">${S.draft.quit === i.id ? "정말 실패 목록으로 보내기" : "아이디어를 그만두고 실패 목록으로 보내기"}</button>`}
   <div class="btns lk2"><button data-a="again">다시 재기</button>${t.next === "fix" || t.next === "stop" ? "" : `<button data-a="retry">다른 길 고르기</button>`}${t.next === "keep" && h.narrow ? `<button data-a="solved">문장은 그대로 두고 넘어가기</button>` : ""}</div>`;
 }
 function labDone(i) {
-  const ps = probsOf(i.id), ok = ps.filter((p) => p.state === "solved"), add = ok.filter((p) => pathOf(p) && !pathOf(p).narrow && !p.old);
-  return `<h2>${ic("check")}큰 문제 ${ps.length}개를 다 봤어요</h2><p>풀린 것 ${ok.length}개, 미룬 것 ${ps.length - ok.length}개예요.</p>${add.length ? `${box("아이디어에 넣을 고침", ul(add.map((p) => pathOf(p).how)))}<button class="p big" data-a="putIn">${ic("sparkles")}고친 내용을 넣어 새 버전 만들기</button>` : `<button class="p big" data-a="openDeep">${ic("messages-square")}Duet에 깊이 봐 달라고 하기</button>`}<div class="btns"><button data-a="findProbs">${ic("sparkles")}문제점 더 찾기</button><button data-a="back" data-v="1">문제점 다시 보기</button></div>`;
+  const ps = probsOf(i.id), ok = ps.filter((p) => p.state === "solved"), add = addable(i.id);
+  return `<h2>${ic("check")}큰 문제 ${ps.length}개를 다 봤어요</h2><p>풀린 것 ${ok.length}개, 미룬 것 ${ps.length - ok.length}개예요.</p>${add.length ? `${box("아이디어에 넣을 고침", ul(add.map((p) => pathOf(p).how)))}<button class="p big" data-a="putIn">${ic("sparkles")}고친 내용을 넣어 새 버전 만들기</button><p class="dim">만든 버전은 아래 "아이디어 전체 보기"에서 확인하고 "이 버전을 지금 아이디어로"를 눌러야 바뀌어요.</p>` : ps.some((p) => p.old) ? `<p>새 버전으로 바뀌었어요. 고친 모양은 아직 안 재 봤으니 문제점을 다시 찾아보는 게 좋아요.</p>` : `<button class="p big" data-a="openDeep">${ic("messages-square")}Duet에 깊이 봐 달라고 하기</button>`}<div class="btns"><button${ps.some((p) => p.old) && !add.length ? ' class="p"' : ""} data-a="findProbs">${ic("sparkles")}문제점 더 찾기</button><button data-a="back" data-v="1">문제점 다시 보기</button></div>`;
 }
 const tryList = (i) => triesOf(i.id).length ? `<ul class="tl">${triesOf(i.id).map((t) => `<li><div class="meta"><span class="b ${NEXT[t.next]?.[1]}">${NEXT[t.next]?.[0]}</span><small>${esc(day(t.at))}</small><span class="sp"></span><button class="lk" data-a="delTry" data-id="${esc(t.id)}">${S.draft.del === t.id ? "정말 지우기" : "지우기"}</button></div><b>${esc(S.probs.get(t.prob)?.text || "")}</b><p>${esc(t.how)}</p><p>${t.val != null ? `${esc(t.test?.measure)}: <b>${t.val}${esc(t.test?.unit)}</b>` : ""} ${esc(t.note)}</p></li>`).join("")}</ul>` : `<p class="dim">아직 해 본 것이 없어요.</p>`;
 
 /* Duet, Muse */
 const duetText = (i, p) => [`[발명씨앗 Lab] "${i.title}" (${i.id})을 깊이 봐 주세요.`, p ? `막힌 문제: ${p.text}` : "막힌 문제: 대회에 낼 후보로 정하기 전에 전체를 봐 주세요.", `지금 구조: ${i.core}`, i.check && `지금까지 한 계산: ${i.check}`, triesOf(i.id).length && `해 본 결과: ${triesOf(i.id).slice(0, 5).map((t) => `${t.how} → ${t.val ?? ""}${t.val != null ? t.test?.unit || "" : ""} ${t.note || ""}`).join(" / ")}`, `바라는 것: ${(S.draft.duet || "").trim() || "계산을 다시 맞춰 보고, 비슷한 특허와 상품의 원문을 견주고, 떨어질 까닭과 고칠 길을 알려 주세요."}`].filter(Boolean).join("\n");
-const museText = (i) => { const p = painOf(i.pain); return `이 불편을 푸는 물건 아이디어 10개를 한 줄씩 써 줘. 작동 방법이 서로 달라야 해.\n불편: ${p ? `${p.t}. ${p.sc || ""}` : i.painText || i.problem}\n대상: 초등학생이 만들 수 있는 것`; };
+const museText = (i) => { const p = painOf(i.pain); return `이 불편을 푸는 물건 아이디어 10개를 한 줄씩 써 줘. 작동 방법이 서로 달라야 해.\n불편: ${p ? (S.labs.get(i.id)?.was ? i.problem : `${p.t}. ${p.sc || ""}`) : i.painText || i.problem}\n대상: 초등학생이 만들 수 있는 것`; };
 function deep(i, p) {
   const list = of("asks", i.id).sort((a, b) => String(b.at).localeCompare(a.at));
   return `<div class="grid2"><section class="box"><h4>Duet에 맡기기</h4><p>이 앱을 만든 대화의 Claude가 계산, 특허 원문, 반대 의견을 깊이 봐요. 창을 닫아도 되고, 끝나면 답이 여기에 떠요.</p><textarea id="d-duet" data-d="duet" rows="2" placeholder="더 바라는 것 (안 적어도 돼요)">${esc(S.draft.duet || "")}</textarea><pre>${esc(duetText(i, p))}</pre><div class="btns">${S.room ? `<button data-a="sendDuet">${ic("send")}Duet에 보내기</button>` : ""}<button data-a="copyDuet">${ic("copy")}글 복사하기</button></div>${S.room ? "" : `<p class="dim">복사한 글을 Duet 대화에 붙여 넣으면 돼요.</p>`}</section>
@@ -453,7 +454,7 @@ function ready(i) {
 
 /* AI에게 묻기 */
 const TEST = `{"what":"무엇을 하나 1~2문장","min":분,"items":["준비물"],"measure":"무엇을 재나","unit":"단위","bands":[{"to":숫자,"next":"keep|fix|narrow|stop","say":"무엇을 뜻하고 무엇을 하나"},{"to":null,"next":"…","say":"…"}],"assume":"계산에 쓴 가정과 여유","free":"공짜 방법으로 하면 어떻게 견주나","safe":"다칠 수 있으면 안전 한 줄, 아니면 빈칸"}`;
-const TRULE = `시험 규칙: 선생님이 혼자, 사거나 깎기 전에, 학교나 집에 있는 것으로 5~30분 안에 한다. bands는 잰 숫자가 작은 쪽부터 2~3칸이고 마지막 to는 null이다. 숫자가 그 칸의 to보다 작으면 그 칸이다. next는 keep(풀렸다), fix(다른 길로 고친다), narrow(누구를 위한 것인지 좁힌다), stop(접는다). 공짜 방법이 이기는 stop 칸이 꼭 있어야 한다. 합격선은 걸기, 누르기, 떼기처럼 모든 순간을 계산해 정하고 여유 1.5배를 우리 것과 공짜 방법에 똑같이 준다. 계산하지 못한 것은 assume에 못 했다고 쓴다. 사람이 다칠 수 있는 시험은 내지 않는다. 어르신과 아이에게는 묻기만 한다.`;
+const TRULE = `시험 규칙: 선생님이 혼자, 사거나 깎기 전에, 학교나 집에 있는 것으로 5~30분 안에 한다. bands는 잰 숫자가 작은 쪽부터 2~3칸이고 마지막 to는 null이다. 숫자가 그 칸의 to보다 작으면 그 칸이다. next는 keep(풀렸다), fix(다른 길로 고친다), narrow(누구를 위한 것인지 좁힌다), stop(접는다). 공짜 방법이 이기는 칸이 꼭 있어야 한다. 합격선은 걸기, 누르기, 떼기처럼 모든 순간을 계산해 정하고 여유 1.5배를 우리 것과 공짜 방법에 똑같이 준다. 계산하지 못한 것은 assume에 못 했다고 쓴다. 사람이 다칠 수 있는 시험은 내지 않는다. 어르신과 아이에게는 묻기만 한다. keep은 "이 길대로 고치면 이 문제가 풀린다"일 때만 쓴다. 이 길만 버려야 하는 칸은 fix로 쓰고 say에 다른 길을 고르라고 쓴다. 아이디어 전체를 접어야 하는 칸만 stop으로 쓴다. to는 단위 없는 숫자만 쓴다. say에는 숫자가 클수록 좋은지 나쁜지 알 수 있게 쓴다.`;
 const ideaText = (i) => `<아이디어>\n${JSON.stringify(clean(i))}\n</아이디어>${painOf(i.pain) ? `\n<불편>\n${painText(painOf(i.pain))}\n</불편>` : ""}${labText(i.id) ? `\n<랩에서 나온 것>\n${labText(i.id)}\n</랩에서 나온 것>` : ""}`;
 const L = {
   probs: (i) => `너는 발명대회 심사위원이자 시제품 기술자다. 아래 아이디어에서 "이것이 안 풀리면 접어야 한다" 싶은 문제점 3개를 찾는다.
@@ -486,13 +487,14 @@ ${t.slice(0, 6000)}
 답: {"same":"같은 답이 있음|비슷한 답이 있음|없음","why":"어느 것이 어떻게 같은지 한 문장"}
 ${RULE}`,
 };
-const cleanTest = (t) => { if (!t || !t.what) return null; const nm = (v) => v == null || v === "" || isNaN(+v) ? null : +v; let b = arr(t.bands).map((x) => ({ to: nm(x.to), next: NEXT[x.next] ? x.next : "fix", say: String(x.say || "") })); const last = b.filter((x) => x.to == null).slice(-1); b = [...b.filter((x) => x.to != null).sort((x, y) => x.to - y.to), ...last]; if (b.length < 2 || !last.length) return null;
+const cleanTest = (t) => { if (!t || !t.what) return null; const nm = (v) => { const x = parseFloat(v); return isNaN(x) ? null : x; }; let b = arr(t.bands).map((x) => ({ to: nm(x.to), next: NEXT[x.next] ? x.next : "fix", say: String(x.say || "") })); const last = b.filter((x) => x.to == null).slice(-1); b = [...b.filter((x) => x.to != null).sort((x, y) => x.to - y.to), ...last]; if (b.length < 2 || !last.length) return null;
   return { what: String(t.what), min: Math.min(60, Math.max(1, nm(t.min) || 10)), items: arr(t.items).map(String), measure: String(t.measure || "잰 값"), unit: String(t.unit || ""), bands: b, assume: String(t.assume || ""), free: String(t.free || ""), safe: String(t.safe || "") }; };
-const cleanPath = (h) => ({ how: String(h.how || ""), triz: String(h.triz || ""), gain: String(h.gain || ""), lose: String(h.lose || ""), narrow: String(h.narrow || ""), test: cleanTest(h.test) });
+const txt = (v) => typeof v === "string" ? v : "";
+const cleanPath = (h) => ({ how: txt(h?.how), triz: String(h.triz || ""), gain: String(h.gain || ""), lose: String(h.lose || ""), narrow: String(h.narrow || ""), test: cleanTest(h.test) });
 async function labJob(i, title, run) { if (noAI() || busy()) return; const j = startJob(i.title, [title]); j.v = "dev"; step(j, 0, "run"); try { await run({ signal: j.ctl.signal, on: (t) => step(j, 0, "run", t) }); step(j, 0, "ok"); S.job = null; } catch (e) { step(j, 0, "bad"); j.err = off(e, j.ctl.signal) ? "멈췄어요." : why(e); j.on = false; } drawJob(); refresh(true); }
 const setLab = (id, d) => store.set("labs", id, { on: true, ...S.labs.get(id), ...d, updated: new Date().toISOString() });
 const setProb = (p, d) => store.set("probs", p.id, { ...S.probs.get(p.id), ...d, updated: new Date().toISOString() });
-const addProbs = async (i, list, by) => { const n = probsOf(i.id).length, now = new Date().toISOString(); for (const [k, x] of list.entries()) await store.set("probs", newId("P"), { idea: i.id, rank: n + k + 1, kind: KINDS.includes(x.kind) ? x.kind : "정말 되나", text: String(x.text || ""), why: String(x.why || ""), sure: SURE[x.sure] && x.sure !== "재 봄" ? x.sure : "짐작", src: [], paths: [], pick: -1, state: "open", redo: 0, by, created: now }); await setLab(i.id, { on: true, prob: "" }); S.sel = ""; };
+const addProbs = async (i, list, by) => { const n = probsOf(i.id).length, now = new Date().toISOString(); for (const [k, x] of list.entries()) await store.set("probs", newId("P"), { idea: i.id, rank: n + k + 1, kind: KINDS.includes(x.kind) ? x.kind : "정말 되나", text: txt(x.text), why: txt(x.why), sure: SURE[x.sure] && x.sure !== "재 봄" ? x.sure : "짐작", src: [], paths: [], pick: -1, state: "open", redo: 0, by, created: now }); await setLab(i.id, { on: true, prob: "" }); S.sel = ""; };
 const nextProb = async (i, p) => { const n = openOf(i.id).find((x) => x.id !== p.id); S.back = 0; S.sel = n?.id || ""; S.pathSel = null; S.again = S.cant = S.noNum = false; S.draft.val = S.draft.note = S.draft.narrow = S.draft.mine = ""; await setLab(i.id, { prob: "" }); };
 
 /* 방향 고르기 */
@@ -559,6 +561,7 @@ function cardDialog() {
   <div class="grid2">${box("지금 하는 방법", para([c.now, c.fh && `공짜 방법: ${c.fh} (${c.fr || "모름"})`].filter(Boolean).join(". ")))}${box("이미 있는 것", para([c.ex, c.ew].filter(Boolean).join(": ")))}${box("왜 생길까 (짐작)", para(c.ca))}${box("잴 것", para(c.me))}</div>
   <p class="dim">${[c.pl, c.se && `볼 수 있는 때: ${c.se}`, c.lv && `난이도: ${c.lv}`, c.pf && `근거: ${c.pf}`, c.pp && `${c.pp}명이 말함(어림)`].filter(Boolean).map(esc).join(" · ")}</p>${c.q ? `<p class="dim">걱정: ${esc(c.q)}</p>` : ""}
   ${c.s ? box("전에 나온 트리즈 방향", `<ul class="triz">${c.s.d.map((d) => `<li><b>${esc(d[1])}</b><span>${esc(d[0])}</span></li>`).join("")}</ul>`) : ""}
+  ${mine.some((i) => i.status === "failed" && i.fail) ? box("그만둔 까닭", ul(mine.filter((i) => i.status === "failed" && i.fail).map((i) => `${i.title}: ${i.fail}`)), "warn") : ""}
   ${mine.length ? box("이 불편의 아이디어", `<ol class="rank">${mine.map((i) => `<li><button data-a="dev" data-id="${esc(i.id)}"><span>${esc(i.title)}</span>${stars(i)}</button></li>`).join("")}</ol>`) : ""}
   ${box("원문", arr(c.src).length ? `<ul class="dot">${c.src.map((u) => `<li>${link(u)}</li>`).join("")}</ul>` : `<p class="dim">원문 주소가 없어요</p>`)}
   <div class="btns">${c.mine ? `<button class="rose" data-a="delPain" data-id="${esc(c.id)}">${ic("trash-2")}${S.draft.del === c.id ? "정말 지우기" : "지우기"}</button>` : ""}<button data-a="fav" data-id="${esc(c.id)}">${ic("star")}${m.on ? "찜 빼기" : "찜하기"}</button><button class="p" data-a="pick" data-id="${esc(c.id)}">${ic("sparkles")}해결 아이디어 만들기</button></div>`;
@@ -594,7 +597,7 @@ const A = {
   saveRate: async (id) => { const i = S.ideas.get(id), v = S.rate.v, avg = +(CRIT.reduce((a, [k]) => a + v[k], 0) / 6).toFixed(2); const status = avg >= S.best ? "excellent" : avg >= S.pass ? "saved" : "failed"; const memo = (S.draft.memo || "").trim(); S.rate = null; S.draft.memo = "";
     await store.set("ideas", id, { ...i, scoreOld: false, my: { scores: v, avg, memo, at: new Date().toISOString() }, hist: [...arr(i.hist), { avg, memo, at: new Date().toISOString() }].slice(-20), status: status === "saved" && i.status === "developing" ? "developing" : status, fail: status === "failed" ? memo || arr(i.ai?.judges)[0]?.bad || "내 점수가 기준보다 낮아요" : "", updated: new Date().toISOString() }).then(() => say(status === "failed" ? "실패 목록으로 옮겼어요" : "저장소로 옮겼어요")).catch(() => {}); refresh(true); },
   asAI: (id) => { S.rate.v = { ...S.ideas.get(id).ai.scores }; return A.saveRate(id); },
-  dev: (id) => { S.dev = id; S.ver = 0; S.card = null; S.rate = null; S.sel = ""; S.back = 0; S.draft.val = S.draft.note = S.draft.mine = S.draft.myProb = ""; S.noNum = S.cant = false; S.fold.clear(); go("dev"); if (view() === "dev") scrollTo(0, 0); },
+  dev: (id) => { S.dev = id; S.ver = 0; S.card = null; S.rate = null; S.sel = ""; S.back = 0; S.draft.val = S.draft.note = S.draft.mine = S.draft.myProb = ""; S.draft.narrow = S.draft.duet = S.draft.muse = S.draft.want = S.draft.quit = S.draft.del = ""; S.draft.voice = undefined; S.again = S.noNum = S.cant = false; S.pathSel = null; S.fold.clear(); go("dev"); if (view() === "dev") scrollTo(0, 0); },
   card: (id) => { S.card = id; cardDialog(); }, closeCard: () => { S.card = null; cardDialog(); },
   fav: (id) => { const m = S.marks.get(id) || {}; store.set("marks", id, { on: !m.on, at: new Date().toISOString() }).catch(() => {}); cardDialog(); },
   pick: (id) => { S.dp.clear(); S.draft.dir = ""; S.pick = painOf(id); S.tab = "pick"; S.card = null; if (!S.job?.on) S.job = null; go("make"); },
@@ -613,7 +616,7 @@ const A = {
   del: (id) => { if (busy()) return; if (S.draft.del !== id) { S.draft.del = id; refresh(true); return; } S.draft.del = ""; for (const c of ["logs", "probs", "tries", "asks"]) for (const l of [...S[c].values()].filter((x) => x.idea === id)) store.del(c, l.id); if (S.labs.has(id)) store.del("labs", id); store.del("ideas", id); S.dev = null; go("store"); say("지웠어요"); },
   copy: (_, d) => copy(d.t),
   devList: () => { S.dev = null; refresh(true); scrollTo(0, 0); },
-  labOff: (id) => setLab(id, { on: false }).then(() => say("쉬어 두었어요. 저장한 것은 그대로예요")).catch(() => {}),
+  labOff: (id) => setLab(id, { on: false }).then(() => say("이어서 하기에서 뺐어요. 저장한 것은 그대로예요")).catch(() => {}),
   back: (_, d) => { S.back = +d.v; S.pathSel = null; S.cant = false; refresh(true); },
   sel: (id) => { S.sel = id; refresh(true); }, selPath: (_, d) => { S.pathSel = +d.v; refresh(true); },
   findProbs: () => { const i = S.ideas.get(S.dev); labJob(i, "이 아이디어가 떨어질 까닭 찾기", async (o) => { const r = await ask(L.probs(i), o); const l = arr(r.probs).filter((x) => x.text).slice(0, 3); if (!l.length) throw { code: "invalid_json" }; S.back = 0; await addProbs(i, l, "AI"); }); },
@@ -624,17 +627,22 @@ const A = {
   takePath: async (_, d) => { const p = curProb(S.ideas.get(S.dev)); S.back = 0; S.pathSel = null; S.cant = S.noNum = false; S.draft.val = S.draft.note = S.draft.narrow = ""; S.again = !!triesOf(p.idea).find((t) => t.prob === p.id && t.how === p.paths[+d.v].how); await setProb(p, { pick: +d.v }).catch(() => {}); refresh(true); },
   cant: () => { S.cant = !S.cant; refresh(true); }, noNum: () => { S.noNum = !S.noNum; S.cant = false; refresh(true); },
   smaller: () => { const i = S.ideas.get(S.dev), p = curProb(i), h = pathOf(p); labJob(i, "더 작은 시험 만들기", async (o) => { const t = cleanTest((await ask(L.smaller(i, p, h), o)).test); if (!t) throw { code: "invalid_json" }; await setProb(p, { paths: p.paths.map((x, n) => n === p.pick ? { ...x, test: t } : x) }); S.cant = S.noNum = false; S.draft.val = ""; }); },
-  saveVal: () => { const p = curProb(S.ideas.get(S.dev)), t = pathOf(p)?.test, raw = String(S.draft.val ?? "").trim().replace(",", "."); if (!raw || isNaN(+raw)) { say("잰 숫자를 적어 주세요"); $("#d-val")?.focus(); return; } const b = t.bands.find((x) => x.to == null || +raw < x.to); return A.putTry(p, { val: +raw, next: b.next, say: b.say }); },
+  saveVal: () => { const p = curProb(S.ideas.get(S.dev)), t = pathOf(p)?.test, raw = String(S.draft.val ?? "").trim().replace(",", "."); if (!raw || isNaN(+raw) || +raw < 0) { say("잰 숫자를 적어 주세요"); $("#d-val")?.focus(); return; } const b = t.bands.find((x) => x.to == null || +raw < x.to); return A.putTry(p, { val: +raw, next: b.next, say: b.say, ...(b.asis ? { asis: true } : {}) }); },
   saveNote: (_, d) => { if ((S.draft.note || "").trim().length < 2) return say("본 것을 한 줄 적어 주세요"); return A.putTry(curProb(S.ideas.get(S.dev)), { val: null, next: d.v, say: "" }); },
-  putTry: async (p, r) => { const h = pathOf(p); await store.set("tries", newId("T"), { idea: p.idea, prob: p.id, how: h.how, test: h.test || null, note: (S.draft.note || "").trim(), by: "선생님", at: new Date().toISOString(), ...r }).catch(() => {}); await setProb(p, { redo: 0, ...(r.val != null ? { sure: "재 봄", old: false } : {}) }).catch(() => {}); await setLab(p.idea, {}).catch(() => {}); S.again = S.noNum = S.cant = false; S.draft.val = S.draft.note = ""; S.draft.narrow = h.narrow || ""; refresh(true); },
+  putTry: async (p, r) => { if (S.saving) return; S.saving = true; try { const h = pathOf(p), id = newId("T");
+    try { await store.set("tries", id, { idea: p.idea, prob: p.id, how: h.how, test: h.test || null, note: (S.draft.note || "").trim(), by: "선생님", at: new Date().toISOString(), ...r }); }
+    catch { S.tries.delete(id); S.unsaved.delete(`tries/${id}`); S.failed.delete(`tries/${id}`); say("결과를 저장하지 못했어요. 적은 것은 그대로 있으니 다시 눌러 주세요"); refresh(true); return; }
+    await setProb(p, { redo: 0, ...(r.val != null ? { sure: "재 봄", old: false } : {}) }).catch(() => {}); await setLab(p.idea, { on: true }).catch(() => {});
+    S.again = S.noNum = S.cant = false; S.draft.val = S.draft.note = ""; S.draft.narrow = h.narrow || ""; refresh(true); } finally { S.saving = false; } },
+  revive: async () => { const i = S.ideas.get(S.dev); await store.set("ideas", i.id, { ...i, status: "developing", fail: "", updated: new Date().toISOString() }).then(() => say("다시 살렸어요")).catch(() => {}); await setLab(i.id, { on: true }).catch(() => {}); refresh(true); },
   again: () => { S.again = true; S.draft.val = S.draft.note = ""; refresh(true); },
-  retry: async () => { const p = curProb(S.ideas.get(S.dev)); S.back = 0; S.pathSel = null; await setProb(p, { pick: -1 }).catch(() => {}); refresh(true); },
-  solved: async () => { const i = S.ideas.get(S.dev), p = curProb(i); await setProb(p, { state: "solved" }).catch(() => {}); await nextProb(i, p).catch(() => {}); refresh(true); },
-  later: async () => { const i = S.ideas.get(S.dev), p = curProb(i); await setProb(p, { state: "later" }).catch(() => {}); await nextProb(i, p).catch(() => {}); refresh(true); },
+  retry: async () => { const p = curProb(S.ideas.get(S.dev)); if (!p) return; S.draft.quit = ""; S.back = 0; S.pathSel = null; await setProb(p, { pick: -1 }).catch(() => {}); refresh(true); },
+  solved: async () => { const i = S.ideas.get(S.dev), p = curProb(i); if (!p) return; await setProb(p, { state: "solved" }).catch(() => {}); await nextProb(i, p).catch(() => {}); refresh(true); },
+  later: async () => { const i = S.ideas.get(S.dev), p = curProb(i); if (!p) return; await setProb(p, { state: "later" }).catch(() => {}); await nextProb(i, p).catch(() => {}); refresh(true); },
   doNarrow: async () => { const i = S.ideas.get(S.dev), p = curProb(i), t = (S.draft.narrow || pathOf(p).narrow || "").trim(); if (t.length < 8) return say("좁힌 불편을 한 문장 적어 주세요"); const l = S.labs.get(i.id) || {}; await setLab(i.id, { was: [...arr(l.was), { problem: i.problem, at: new Date().toISOString() }] }).catch(() => {}); await store.set("ideas", i.id, { ...i, problem: t, scoreOld: true, updated: new Date().toISOString() }).catch(() => {}); return A.solved(); },
   quit: async () => { const i = S.ideas.get(S.dev), p = curProb(i); if (S.draft.quit !== i.id) { S.draft.quit = i.id; refresh(true); return; } S.draft.quit = ""; const t = p && triesOf(i.id).find((x) => x.prob === p.id); await store.set("ideas", i.id, { ...i, status: "failed", fail: `랩에서 그만둠. ${p?.text || ""} ${t ? `${t.val != null ? `잰 값 ${t.val}${t.test?.unit || ""}. ` : ""}${t.say || t.note}` : p?.why || ""}`.trim(), updated: new Date().toISOString() }).catch(() => {}); await setLab(i.id, { on: false }).catch(() => {}); S.dev = null; go("fail"); say("실패 목록으로 옮겼어요. 까닭도 함께 남겼어요"); },
-  putIn: () => { const i = S.ideas.get(S.dev); develop(i, `랩에서 풀린 고침을 모두 넣는다: ${probsOf(i.id).filter((p) => p.state === "solved" && pathOf(p) && !p.old).map((p) => pathOf(p).how).join(" / ")}`); },
-  openDeep: () => { S.fold.add("deep"); refresh(true); requestAnimationFrame(() => requestAnimationFrame(() => $('[data-fold="deep"]')?.scrollIntoView({ block: "start" }))); },
+  putIn: async () => { const i = S.ideas.get(S.dev); await develop(i, `랩에서 풀린 고침을 모두 넣는다: ${addable(i.id).map((p) => pathOf(p).how).join(" / ")}`); requestAnimationFrame(() => requestAnimationFrame(() => $('[data-fold="all"]')?.scrollIntoView?.({ block: "start" }))); },
+  openDeep: () => { S.fold.add("deep"); refresh(true); requestAnimationFrame(() => requestAnimationFrame(() => $('[data-fold="deep"]')?.scrollIntoView?.({ block: "start" }))); },
   delTry: (id) => { if (S.draft.del !== id) { S.draft.del = id; refresh(true); return; } S.draft.del = ""; store.del("tries", id); },
   saveVoice: () => setLab(S.dev, { voice: (S.draft.voice ?? S.labs.get(S.dev)?.voice ?? "").trim() }).then(() => { S.draft.voice = undefined; say("저장했어요"); refresh(true); }).catch(() => {}),
   copyAI: () => { const i = S.ideas.get(S.dev), d = (s) => String(s || "").slice(0, 10); copy([`[AI를 쓴 기록] ${i.title}`, `이름: Claude (Anthropic)`, `버전: claude.ai 화면에서 확인해 적기`, `주소: https://claude.ai`, `${d(i.created)} 해결 아이디어 만들기`, ...probsOf(i.id).filter((p) => p.by !== "선생님").map((p) => `${d(p.created)} 문제점과 고칠 길 찾기: ${p.text}`), ...of("logs", i.id).map((l) => `${d(l.created)} 버전 ${l.v} 쓰기: ${l.summary}`), ...of("asks", i.id).map((a) => `${d(a.at)} ${a.to === "Muse" ? "Muse(Meta)" : "Claude(Duet)"}에게 물어봄`), `사람이 해 본 시험: ${triesOf(i.id).map((t) => `${d(t.at)} ${t.how} ${t.val ?? ""}${t.val != null ? t.test?.unit || "" : ""}`).join(" / ") || "없음"}`].join("\n")); },
@@ -650,7 +658,7 @@ document.addEventListener("click", (e) => { if (e.target === $("#dlg")) return A
 $("#dlg").addEventListener("close", () => { S.card = null; });
 $("#menu").onclick = () => document.body.classList.toggle("menu"); $("#shade").onclick = () => document.body.classList.remove("menu");
 document.addEventListener("input", (e) => { const d = e.target.dataset; if (d.d) S.draft[d.d] = e.target.value; else if (d.w) { S.w[d.w] = e.target.value; S.w.n = 24; $("#wl").innerHTML = worldList(); } else if (d.r) { S.r[d.r] = e.target.value; $("#rl").innerHTML = storeList(); } else if (d.f) { S.f[d.f] = e.target.value; $("#fl").innerHTML = failList(); } hot?.snapshot(() => ({ draft: S.draft })); });
-document.addEventListener("toggle", (e) => { const f = e.target.dataset?.fold; if (f) e.target.open ? S.fold.add(f) : S.fold.delete(f); }, true);
+document.addEventListener("toggle", (e) => { const f = e.target.dataset?.fold; if (!f) return; if (!e.target.open) return S.fold.delete(f); S.fold.add(f); if (f === "deep") for (const a of of("asks", S.dev)) if (a.reply && !a.seen) store.set("asks", a.id, { ...a, seen: true }).catch(() => {}); }, true);
 document.addEventListener("change", (e) => { const k = e.target.dataset.s; if (!k) return; S[k] = k === "level" ? e.target.value : k === "kinds" ? +e.target.value : k === "field" ? e.target.value : num(e.target.value); if (k === "pass" && S.pass > S.best) S.best = S.pass; if (k === "best" && S.best < S.pass) S.pass = S.best; savePrefs(); });
 
 /* ── 시작 ── */

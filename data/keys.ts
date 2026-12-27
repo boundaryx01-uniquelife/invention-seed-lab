@@ -30,7 +30,7 @@ export const KEYS: ThinkingKey[] = [
     meaning: "한 덩어리를 조각으로 나눠요",
     example: "한 칸씩 떼어 먹는 초콜릿",
     question: "내 문제에서는 무엇을 나눌까?",
-    practice: "안쪽만 떼어서 따로 말린다",
+    practice: "안쪽만 떼어서 따로 말려요",
   },
   {
     id: "take",
@@ -63,7 +63,7 @@ export const KEYS: ThinkingKey[] = [
     meaning: "나중에 할 일을 먼저 해 둬요",
     example: "씻고 잘라서 파는 채소",
     question: "무엇을 미리 해 둘까?",
-    practice: "신기 전에 물이 덜 스미게 해 둔다",
+    practice: "신기 전에 물이 덜 스미게 해 둬요",
   },
   {
     id: "guard",
@@ -88,14 +88,14 @@ export const KEYS: ThinkingKey[] = [
     meaning: "지금 어떤지 바로 알 수 있게 해요",
     example: "물이 끓으면 소리 나는 주전자",
     question: "지금 어떤지 무엇으로 알 수 있을까?",
-    practice: "다 마르면 색으로 알 수 있게 한다",
+    practice: "다 마르면 색으로 알 수 있게 해요",
   },
   {
     id: "join",
     group: 2,
     name: "합치기",
     meaning: "따로 있던 것을 하나로 모아요",
-    example: "둘이 함께 타는 자전거",
+    example: "지우개가 달린 연필",
     question: "무엇과 무엇을 합칠까?",
   },
   {
@@ -118,7 +118,7 @@ export const KEYS: ThinkingKey[] = [
     id: "color",
     group: 2,
     name: "색 바꾸기",
-    meaning: "색이나 비치는 정도를 바꿔요",
+    meaning: "색을 바꾸거나 속이 비쳐 보이게 해요",
     example: "뜨거운 물을 부으면 색이 변하는 컵",
     question: "색이 달라지면 무엇이 좋아질까?",
   },

@@ -22,3 +22,5 @@
 - 글꼴: [Pretendard](https://github.com/orioncactus/pretendard) (SIL OFL 1.1, `app/fonts/LICENSE.txt`)
 - 그림: [Microsoft Fluent Emoji](https://github.com/microsoft/fluentui-emoji) (MIT, `public/icons/LICENSE.txt`)
 - 열쇠 17가지 고르기: 임혜진(2012), 초등학생의 창의성 신장을 위한 TRIZ 프로그램 개발 및 적용 효과 분석, 영재교육연구 22(2), 467-482. 쉬운 이름과 보기는 이 앱에서 새로 붙였습니다.
+
+`antigravity_invention_seed_lab_spec_2026-06-07.md`는 예전 앱의 설계 기록이며 지금 앱과는 다릅니다.

@@ -37,7 +37,7 @@ export default function Home() {
           <div>
             <h2>불편 은행</h2>
             <p>선생님만 보는 문제 카드 모음이에요</p>
-            <p className="soon">2월에 열 예정이에요</p>
+            <p className="soon">준비 중이에요</p>
           </div>
         </section>
       </div>

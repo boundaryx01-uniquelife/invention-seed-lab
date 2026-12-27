@@ -69,7 +69,8 @@ export default function KeyFlow() {
         <nav aria-label="순서" className="steps">
           {TITLES.map((t, i) => {
             const n = i + 1;
-            const to = n === 4 ? `${p}4-${key.id}` : n === 3 ? `${p}3-${group}` : `${p}${n}`;
+            // 고른 열쇠가 없으면 4번은 열쇠 고르기로 보낸다
+            const to = n === 4 && step === 4 ? `${p}4-${key.id}` : n === 3 || n === 4 ? `${p}3-${group}` : `${p}${n}`;
             return (
               <a key={t} href={to} aria-current={n === step ? "step" : undefined} aria-label={`${n}. ${t}`}>
                 {n}
@@ -88,13 +89,13 @@ export default function KeyFlow() {
           <>
             <p className="say">하나가 좋아지면 다른 것이 나빠지는 점을 찾아요</p>
             <p className="blank">
-              지금은 <i /> 해요.
+              지금은 <Blank /> 해요.
               <br />
-              그러면 <i /> 은 좋은데
+              그러면 <Blank /> 은 좋은데
               <br />
-              <i /> 이 나빠져요.
+              <Blank /> 이 나빠져요.
             </p>
-            <Note practice={practice} example="지금은 (두꺼운 신발을 신어)요. 그러면 (따뜻한 것)은 좋은데 (마르는 것)이 나빠져요.">
+            <Note practice={practice} example="지금은 (신발을 두껍게) 해요. 그러면 (발이 따뜻한 것)은 좋은데 (빨리 마르는 것)이 나빠져요.">
               빈칸을 채워 공책에 써요
             </Note>
             <div className="btns">
@@ -112,7 +113,7 @@ export default function KeyFlow() {
               <p className="big">열쇠를 보기 전에 떠오르는 것 1개</p>
               <p className="say">안 떠오르면 그냥 넘어가요</p>
             </div>
-            <Note practice={practice} example="드라이어로 말린다">
+            <Note practice={practice} example="드라이어로 말려요">
               내 생각 1개를 공책에 써요
             </Note>
             <div className="btns">
@@ -194,7 +195,7 @@ export default function KeyFlow() {
               <li>특허를 찾는 키프리스</li>
               <li>지난 발명대회 수상작</li>
             </ul>
-            <Note practice={practice} example="안쪽이 떨어지는 신발이 이미 있는지 찾아본다">
+            <Note practice={practice} example="안쪽이 떼어지는 신발이 이미 있는지 찾아봐요">
               찾은 것과, 내 생각과 다른 점을 공책에 써요
             </Note>
             <div className="btns">
@@ -209,6 +210,14 @@ export default function KeyFlow() {
         ) : null}
       </div>
     </main>
+  );
+}
+
+function Blank() {
+  return (
+    <i>
+      <span className="sr">(빈칸)</span>
+    </i>
   );
 }
 

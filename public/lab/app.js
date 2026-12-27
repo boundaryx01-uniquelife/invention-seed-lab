@@ -694,7 +694,7 @@ let raf; function refresh(force) { if (typing() && !force) { dirty = true; retur
   draw(); scrollTo(0, y); if (key && !$("#dlg").open) $("#main").querySelector(key)?.focus({ preventScroll: true });
 }); }
 addEventListener("focusout", () => setTimeout(() => { if (dirty) refresh(); }, 200));
-addEventListener("hashchange", () => { if (S.hash && location.hash === S.hash) return; S.hash = ""; S.card = S.info = null; fromHash(); S.rate = null; S.draft.del = ""; document.body.classList.remove("menu"); draw(); scrollTo(0, 0); });
+addEventListener("hashchange", () => { if (S.hash && location.hash === S.hash) return; S.hash = ""; S.card = S.info = null; fromHash(); S.draft.quit = ""; S.rate = null; S.draft.del = ""; document.body.classList.remove("menu"); draw(); scrollTo(0, 0); });
 
 const copy = async (t) => { try { await navigator.clipboard.writeText(t); say("복사했어요"); } catch { say("복사하지 못했어요"); } };
 const nextPain = () => { const by = byPain(); return allPains().filter((c) => !by.get(c.id) && !c.gd && !hidden(c) && (!S.field || c.tp === S.field)).sort((a, b) => (S.marks.get(b.id)?.on ? 1 : 0) - (S.marks.get(a.id)?.on ? 1 : 0) || (b.rk || 0) - (a.rk || 0))[0]; };

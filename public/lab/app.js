@@ -172,7 +172,7 @@ async function judge(list, signal, tick) {
     return { scores, avg: +(js.reduce((a, j) => a + j.avg, 0) / js.length).toFixed(2), judges: js.map(({ v, ...j }) => j) };
   });
 }
-const real = (i) => !!i && typeof i === "object" && String(i.title || "").trim().length > 1 && String(i.core || "").trim().length > 9;
+const real = (i) => !!i && typeof i === "object" && str(i.title).trim().length > 1 && str(i.core).trim().length > 9;
 /* 글이 아닌 것(묶음, 빈 것)은 버리고, 너무 긴 글은 자른다 */
 const str = (v) => (typeof v === "string" || typeof v === "number" ? String(v).slice(0, 4000) : "");
 const clean = (i) => ({
@@ -191,7 +191,7 @@ const step = (j, k, s, n = "") => {
 };
 function noAI() { if (S.sample) return false; say(S.ai === "wait" ? "Claude와 연결하는 중이에요. 잠깐 뒤 다시 눌러 주세요" : "이 화면에서는 AI를 쓸 수 없어요. Claude에 로그인한 화면에서 열어 주세요"); return true; }
 const guarded = (p) => { if (!guard(p) || S.okGd.has(p.id)) return false; say("대회용으로 남겨 둔 문제예요. 아이디어 생성 화면에서 한 번 더 확인해 주세요"); return true; };
-const busy = () => { if (S.job?.on) { say("지금 만드는 것이 끝난 뒤에 눌러 주세요"); return true; } return false; };
+const busy = () => { if (S.job?.retry && !S.job.on) { say("받아 둔 AI 답을 아직 저장하지 못했어요. '다시 저장'을 누르거나 그 상자를 닫아 주세요"); return true; } if (S.job?.on) { say("지금 만드는 것이 끝난 뒤에 눌러 주세요"); return true; } return false; };
 
 async function makeIdeas(p, o) {
   if (guarded(p) || noAI() || busy()) return;
@@ -234,7 +234,7 @@ async function develop(i, want, base = i) {
     try { [sc] = await judge([{ ...next, pain: i.pain }], signal, () => step(j, 2, "run", `${++done}/3명`)); step(j, 2, "ok"); } catch { step(j, 2, "skip", "채점하지 못했어요"); }
     if (!S.ideas.has(i.id)) throw { code: "cancelled" };
     const v = Math.max(i.ver || 1, ...[...S.logs.values()].filter((l) => l.idea === i.id).map((l) => l.v)) + 1; const now = new Date().toISOString();
-    const keep = async () => { await store.set("logs", `${i.id}-v${v}`, { idea: i.id, v, want: want || "", summary: String(d.summary || ""), changes: arr(d.changes).map(String), body: next, ai: sc, experiment: arr(d.experiment).map(String), contest: { gwa: String(d.contest?.gwa || ""), jeon: String(d.contest?.jeon || "") }, guide: arr(d.guide).map(String), first: String(d.first || ""), created: now });
+    const keep = async () => { await store.set("logs", `${i.id}-v${v}`, { idea: i.id, v, want: want || "", summary: str(d.summary || ""), changes: arr(d.changes).map(str).filter(Boolean), body: next, ai: sc, experiment: arr(d.experiment).map(str).filter(Boolean), contest: { gwa: str(d.contest?.gwa || ""), jeon: str(d.contest?.jeon || "") }, guide: arr(d.guide).map(str).filter(Boolean), first: str(d.first || ""), created: now });
     const cur = S.ideas.get(i.id); await store.set("ideas", i.id, { ...cur, status: cur.status === "excellent" ? "excellent" : "developing", updated: now });
     S.ver = v; S.draft.want = ""; say("새 버전이 나왔어요. 바꿀지 골라 주세요"); };
     try { await keep(); } catch { j.retry = async () => { try { await keep(); S.job = null; } catch {} drawJob(); refresh(true); }; throw { code: "kept" }; }
@@ -246,8 +246,8 @@ async function hunt(tp) {
   const j = startJob(tp ? `${tp} 분야` : "모든 분야", ["사람들이 쓴 글에서 새 불편 찾기"]); step(j, 0, "run", "검색하는 중");
   try {
     const have = allPains().filter((c) => !tp || c.tp === tp).map((c) => c.t);
-    const r = await ask(P.hunt(tp, have), { tier: "default", search: true, signal: j.ctl.signal }); const list = arr(r.found).filter((x) => x && String(x.t || "").trim().length > 3).slice(0, 6); const now = new Date().toISOString(); let bad = 0;
-    for (const x of list) { const id = newId("M"); await store.set("pains", id, { t: String(x.t || ""), sc: String(x.sc || ""), pl: String(x.pl || ""), tp: tp || "새로 찾은 것", fh: String(x.fh || ""), ew: String(x.ew || ""), me: String(x.me || ""), src: [x.url].filter((u) => /^https:\/\//.test(u || "")), rk: 0, mine: true, created: now }).catch(() => { bad++; }); }
+    const r = await ask(P.hunt(tp, have), { tier: "default", search: true, signal: j.ctl.signal }); const list = arr(r.found).filter((x) => x && str(x.t || "").trim().length > 3).slice(0, 6); const now = new Date().toISOString(); let bad = 0;
+    for (const x of list) { const id = newId("M"); await store.set("pains", id, { t: str(x.t || ""), sc: str(x.sc || ""), pl: str(x.pl || ""), tp: tp || "새로 찾은 것", fh: str(x.fh || ""), ew: str(x.ew || ""), me: str(x.me || ""), src: [x.url].filter((u) => /^https:\/\//.test(u || "")), rk: 0, mine: true, created: now }).catch(() => { bad++; }); }
     step(j, 0, "ok", `${list.length}개 더함`); if (list.length) S.w = { q: "", tp: "", pl: "", f: "mine", n: 24 }; say(list.length ? `새 불편 ${list.length}개를 찾았어요${bad ? `. ${bad}개는 저장하지 못했으니 카드에서 다시 저장해 주세요` : ""}` : "새로 찾은 것이 없어요");
   } catch (e) { step(j, 0, "bad"); j.err = off(e, j.ctl.signal) ? "멈췄어요." : why(e); }
   j.on = false; drawJob(); refresh();
@@ -671,12 +671,12 @@ ${t.slice(0, 6000)}
 답: {"same":"같은 답이 있음|비슷한 답이 있음|없음","why":"어느 것이 어떻게 같은지 한 문장"}
 ${RULE}`,
 };
-const cleanTest = (t) => { if (!t || !t.what) return null; const nm = (v) => { const x = parseFloat(v); return isNaN(x) ? null : x; }; if (t.vs?.measure && !["small", "big"].includes(t.vs.better)) return null; const ce = (v) => (v != null && WHOLE.has(String(t.unit || "")) ? Math.ceil(v) : v); let b = arr(t.bands).map((x) => ({ to: ce(nm(x.to)), next: NEXT[x.next] ? x.next : "fix", say: String(x.say || "") })); const last = b.filter((x) => x.to == null).slice(-1); b = [...b.filter((x) => x.to != null).sort((x, y) => x.to - y.to), ...last]; if (b.length < 2 || !last.length || !b.some((x) => x.next === "keep") || b.some((x, k) => x.to != null && (x.to <= 0 || (nm(t.max) != null && x.to > nm(t.max)) || (k && x.to === b[k - 1].to)))) return null; if (t.who === "ours" && t.vs?.measure) { const up = t.vs.better !== "small", lo = b[0].next === "keep", hi = b.at(-1).next === "keep"; if (up ? lo && !hi : hi && !lo) return null; }
-  return { what: String(t.what), min: Math.min(60, Math.max(1, nm(t.min) || 10)), items: arr(t.items).map(String), measure: String(t.measure || "잰 값"), unit: String(t.unit || ""), who: ["ours", "free", "both", "place"].includes(t.who) ? t.who : "place", hit: t.hit === true, max: nm(t.max), vs: t.who === "ours" && t.vs?.measure ? { measure: String(t.vs.measure), better: t.vs.better === "small" ? "small" : "big" } : null, bands: b, assume: String(t.assume || ""), free: String(t.free || ""), safe: String(t.safe || "") }; };
+const cleanTest = (t) => { if (!t || !str(t.what)) return null; const nm = (v) => { const x = parseFloat(v); return isNaN(x) ? null : x; }; if (t.vs?.measure && !["small", "big"].includes(t.vs.better)) return null; const ce = (v) => (v != null && WHOLE.has(str(t.unit || "")) ? Math.ceil(v) : v); let b = arr(t.bands).map((x) => ({ to: ce(nm(x?.to)), next: NEXT[x.next] ? x.next : "fix", say: str(x.say || "") })); const last = b.filter((x) => x.to == null).slice(-1); b = [...b.filter((x) => x.to != null).sort((x, y) => x.to - y.to), ...last]; if (b.length < 2 || !last.length || !b.some((x) => x.next === "keep") || b.some((x, k) => x.to != null && (x.to <= 0 || (nm(t.max) != null && x.to > nm(t.max)) || (k && x.to === b[k - 1].to)))) return null; if (t.who === "ours" && t.vs?.measure) { const up = t.vs.better !== "small", lo = b[0].next === "keep", hi = b.at(-1).next === "keep"; if (up ? lo && !hi : hi && !lo) return null; }
+  return { what: str(t.what), min: Math.min(60, Math.max(1, nm(t.min) || 10)), items: arr(t.items).map(str).filter(Boolean), measure: str(t.measure || "잰 값"), unit: str(t.unit || ""), who: ["ours", "free", "both", "place"].includes(t.who) ? t.who : "place", hit: t.hit === true, max: nm(t.max), vs: t.who === "ours" && t.vs?.measure ? { measure: str(t.vs.measure), better: t.vs.better === "small" ? "small" : "big" } : null, bands: b, assume: str(t.assume || ""), free: str(t.free || ""), safe: str(t.safe || "") }; };
 const txt = (v) => typeof v === "string" ? v.trim().slice(0, 600) : "";
-const cleanPath = (h) => ({ how: txt(h?.how).slice(0, 400), triz: String(h?.triz || ""), gain: String(h.gain || ""), lose: String(h.lose || ""), narrow: String(h.narrow || ""), test: cleanTest(h.test) });
+const cleanPath = (h) => ({ how: txt(h?.how).slice(0, 400), triz: str(h?.triz || ""), gain: str(h.gain || ""), lose: str(h.lose || ""), narrow: str(h.narrow || ""), test: cleanTest(h.test) });
 /* 답을 받았는데 저장만 실패하면 답을 들고 있다가 저장만 다시 한다 */
-async function labJob(i, title, run, at = "dev", memo = {}) { if ((!memo.r && noAI()) || busy()) return; const j = startJob(i.title, [title]); j.v = at; step(j, 0, "run");
+async function labJob(i, title, run, at = "dev", memo = {}) { if (memo.r) { if (S.job?.on) return; } else if (noAI() || busy()) return; const j = startJob(i.title, [title]); j.v = at; step(j, 0, "run");
   try { await run({ signal: j.ctl.signal, memo, on: (t) => step(j, 0, "run", t) }); step(j, 0, "ok"); S.job = null; }
   catch (e) { step(j, 0, "bad"); j.on = false; if (memo.r && ["not_saved", "no_db"].includes(e?.code)) { j.err = "AI 답은 받았는데 저장하지 못했어요. 답을 들고 있으니 다시 저장을 눌러 주세요. AI를 다시 돌리지 않아요."; j.retry = () => labJob(i, title, run, at, memo); } else j.err = off(e, j.ctl.signal) ? "멈췄어요." : why(e); }
   drawJob(); refresh(true); }
@@ -688,7 +688,7 @@ const nextProb = async (i, p) => { const n = openOf(i.id).find((x) => x.id !== p
 /* 방향 고르기 */
 const dirsOf = (p) => { if (!p) return null; const d = [...S.dirs.values()].filter((x) => x.pain === (p.id || p.t)).sort((a, b) => String(b.created).localeCompare(a.created))[0]; if (d) return d;
   return p.s ? { id: "card", contradiction: p.s.c, cause: p.s.r, resources: [], found: [], searched: false, list: p.s.d.map((x) => ({ how: x[0], no: +(String(x[1]).match(/(\d+)번/)?.[1] || 0), name: String(x[1]).replace(/^트리즈\s*\d*번?\s*/, ""), weak: x[5] || "", seen: x[3] || "" })) } : null; };
-const saveDirs = (p, a, found, searched) => { const had = arr(dirsOf(p)?.list), str = (v) => (typeof v === "string" || typeof v === "number" ? String(v) : ""), news = arr(a.directions).map((d) => typeof d === "string" ? { how: d } : d).filter((d) => str(d.how).trim() && !had.some((x) => x.how === d.how)).map((d) => ({ how: str(d.how), no: +d.no || 0, name: str(d.name), uses: str(d.uses), show: str(d.show), measure: str(d.measure), weak: str(d.weak), nw: true })); return store.set("dirs", newId("D"), { pain: p.id || p.t, contradiction: String(a.contradiction || ""), cause: String(a.cause || ""), resources: arr(a.resources).map(String), list: [...had.map((x) => ({ ...x, nw: false })), ...news].slice(0, 40), found: arr(found), searched, created: new Date().toISOString() }).then(() => true, () => false); };
+const saveDirs = (p, a, found, searched) => { const had = arr(dirsOf(p)?.list), str = (v) => (typeof v === "string" || typeof v === "number" ? String(v) : ""), news = arr(a.directions).map((d) => typeof d === "string" ? { how: d } : d).filter((d) => str(d.how).trim() && !had.some((x) => x.how === d.how)).map((d) => ({ how: str(d.how), no: +d.no || 0, name: str(d.name), uses: str(d.uses), show: str(d.show), measure: str(d.measure), weak: str(d.weak), nw: true })); return store.set("dirs", newId("D"), { pain: p.id || p.t, contradiction: str(a.contradiction), cause: str(a.cause), resources: arr(a.resources).map(str).filter(Boolean), list: [...had.map((x) => ({ ...x, nw: false })), ...news].slice(0, 40), found: arr(found), searched, created: new Date().toISOString() }).then(() => true, () => false); };
 function dirPick() {
   const d = S.tab === "pick" && !S.job?.on && !S.job?.out?.length && !(guard(S.pick) && !S.okGd.has(S.pick.id)) && dirsOf(S.pick); if (!d || !d.list.length) return ""; const n = S.dp.size + ((S.draft.dir || "").trim() ? 1 : 0);
   return `<section class="card now"><h2>${ic("key-round")}마음에 드는 방향을 골라 주세요</h2><p class="dim">${d.id === "card" ? "미리 찾아 둔 방향이에요. 더 보고 싶으면 AI로 새 방향 8개 더 찾기를 누르세요. " : ""}3개까지 고를 수 있어요. 고른 것만 아이디어로 완성해요.</p>${d.contradiction ? box("부딪히는 점", para(d.contradiction)) : ""}<div class="pk" role="group" aria-label="해결 방향">${d.list.map((x, k) => `<button data-a="dir" data-v="${k}" aria-pressed="${S.dp.has(k)}"><b>${esc(x.how)}</b>${x.show ? `<span class="ds"><em>보여 줄 장면</em> ${esc(x.show)}</span>` : ""}${x.weak ? `<span class="ds"><em>약점</em> ${esc(x.weak)}</span>` : ""}<span class="tags">${x.nw ? `<span class="b green">새로 찾음</span>` : ""}<span class="b violet">${esc(tzn(x.no, x.name) || "발명 원리")}</span>${x.seen ? `<span class="b ${x.seen === "이미 있음" ? "rose" : "slate"}">이미 있는 것: ${esc(x.seen)}</span>` : ""}</span></button>`).join("")}</div><label class="own">내가 생각한 방향 (안 적어도 돼요)<textarea id="g-dir" data-d="dir" rows="2">${esc(S.draft.dir || "")}</textarea></label><button class="p big" data-a="buildDirs"${n ? "" : " disabled"}>${ic("sparkles")}${n ? `고른 ${n}개로 아이디어 만들기` : "방향을 먼저 골라 주세요"}</button></section>`;
@@ -698,7 +698,7 @@ async function planDirs(p, o) {
   try {
     step(j, 0, "run"); const a = await ask(P.ideate(p, o), { signal, on: (t) => step(j, 0, "run", t) }); if (!arr(a.directions).length) throw { code: "invalid_json" }; step(j, 0, "ok", `방향 ${arr(a.directions).length}개`); let found = [], searched = false;
     if (S.canSearch) { step(j, 1, "run", "검색하는 중"); try { found = arr((await ask(P.search(p, a.words), { tier: "default", search: true, signal })).found).slice(0, 12); searched = true; step(j, 1, "ok", `${found.length}건 찾음`); } catch (e) { step(j, 1, "skip", "검색하지 못해 건너뜀"); } } else step(j, 1, "skip", "이 화면에서는 검색을 쓸 수 없어 건너뜀");
-    if (await saveDirs(p, a, found, searched)) say("새 방향을 아래에 더했어요. 골라 주세요");
+    if (await saveDirs(p, a, found, searched)) say("새 방향을 아래에 더했어요. 골라 주세요"); else { const d = dirsOf(p); j.retry = async () => { const { id, ...x } = S.dirs.get(d.id) || {}; if (!x.pain) return; try { await store.set("dirs", id, x); S.job = null; say("저장했어요"); } catch {} drawJob(); refresh(true); }; throw { code: "kept" }; }
   } catch (e) { const r = j.steps.find((s) => s.s === "run"); if (r) r.s = "bad"; j.err = off(e, signal) ? "멈췄어요." : why(e); }
   j.on = false; drawJob(); refresh(true);
 }
@@ -739,7 +739,7 @@ function storeList() {
 }
 function failList() { const q = S.f.q.trim(); const l = ideas().filter((i) => i.status === "failed" && (!q || (i.title + (i.fail || "") + (i.my?.memo || "") + i.risk).includes(q))).sort((a, b) => score(b) - score(a)); return l.length ? `<p class="count">${l.length}개</p><div class="list">${l.map(ideaCard).join("")}</div>` : empty("실패 목록이 비어 있어요"); }
 function jobInner() {
-  const j = S.job; if (!j || !(j.on || j.v === view())) return "";
+  const j = S.job; if (!j || !(j.on || j.retry || j.v === view())) return "";
   return `<div class="card job"><div class="meta"><h2>${j.on ? `<span class="spin"></span>` : ic(j.err ? "triangle-alert" : "check")}${esc(j.title)}</h2><span class="sp"></span>${j.on ? `<button data-a="stop">${ic("square")}멈추기</button>` : `<button data-a="closeJob" aria-label="닫기">${ic("x")}</button>`}</div><ol class="steps">${j.steps.map((s) => `<li class="${s.s}"><b>${esc(s.t)}</b>${s.n ? `<small>${esc(s.n)}</small>` : ""}</li>`).join("")}</ol>${j.err ? `<p class="why">${esc(j.err)}</p>` : ""}${j.retry ? `<button class="p" data-a="resaveJob">다시 저장</button>` : ""}${j.dirs?.length ? `<details><summary>트리즈로 낸 방향 ${j.dirs.length}개 보기</summary><ul class="triz">${j.dirs.map((d) => `<li><b>${esc(tzn(d.no, d.name))}</b><span>${esc(d.how)}</span></li>`).join("")}</ul></details>` : ""}</div>${view() === "make" && !j.on && j.out.length ? `<p class="todo next">${ic("play")}<span><b>다음</b> 마음에 드는 것에서 '문제점 풀기'를 누르면 떨어질 만한 문제점을 찾아 하나씩 풀어요.</span></p>` : ""}${view() === "make" ? `<div class="list one">${j.out.map((id) => S.ideas.get(id)).filter(Boolean).map(ideaCard).join("")}</div>` : ""}`;
 }
 const jobBox = () => `<div id="job">${jobInner()}</div>`;
@@ -830,7 +830,7 @@ const A = {
   delPain: (id) => { if (S.draft.del !== id) { S.draft.del = id; cardDialog(); return; } S.draft.del = ""; S.card = null; if (S.pick?.id === id) S.pick = null; store.del("pains", id); cardDialog(); },
   del: (id) => { if (busy()) return; if (S.draft.del !== id) { S.draft.del = id; refresh(true); return; } S.draft.del = ""; const rest = ["logs", "probs", "tries", "asks"].flatMap((c) => [...S[c].values()].filter((x) => x.idea === id).map((l) => [c, l.id])); if (S.labs.has(id)) rest.push(["labs", id]); return store.del("ideas", id).then(async (ok) => { if (!ok) return refresh(true); for (const [c, k] of rest) await store.del(c, k); S.dev = null; go("store"); say("지웠어요"); }); },
   copy: (_, d) => copy(d.t),
-  pitch: () => { const i = S.ideas.get(S.sh); labJob(i, "탐구 실험, 내세울 점, 예상 질문의 답 쓰기", async (o) => { const d = await ask(L.pitch(i), o), q = arr(d.qa).filter((x) => x?.q).map((x) => ({ q: str(x.q), a: str(x.a) })).filter((x) => x.q).slice(0, 7); if (!q.length) throw { code: "invalid_json" }; await setLab(i.id, { on: S.labs.get(i.id)?.on ?? false, pitch: { v: S.ideas.get(i.id)?.ver || 1, student: { ask: arr(d.student?.ask).map(String), test: arr(d.student?.test).map(String) }, experiment: arr(d.experiment).map(String), gwa: String(d.gwa || ""), jeon: String(d.jeon || ""), demo: String(d.demo || ""), qa: q, at: new Date().toISOString() } }); }, "sheet"); },
+  pitch: () => { const i = S.ideas.get(S.sh); labJob(i, "탐구 실험, 내세울 점, 예상 질문의 답 쓰기", async (o) => { const d = await ask(L.pitch(i), o), q = arr(d.qa).filter((x) => x?.q).map((x) => ({ q: str(x.q), a: str(x.a) })).filter((x) => x.q).slice(0, 7); if (!q.length) throw { code: "invalid_json" }; await setLab(i.id, { on: S.labs.get(i.id)?.on ?? false, pitch: { v: S.ideas.get(i.id)?.ver || 1, student: { ask: arr(d.student?.ask).map(str).filter(Boolean), test: arr(d.student?.test).map(str).filter(Boolean) }, experiment: arr(d.experiment).map(str).filter(Boolean), gwa: str(d.gwa || ""), jeon: str(d.jeon || ""), demo: str(d.demo || ""), qa: q, at: new Date().toISOString() } }); }, "sheet"); },
   sheet: (id) => { S.card = null; S.info = null; go(`sheet/${id}`); }, sheetList: () => go("sheet"),
   info: (id) => { S.card = null; S.info = id; cardDialog(); },
   allIdeas: () => { S.r = { ...S.r, st: "all", q: "" }; go("store"); },

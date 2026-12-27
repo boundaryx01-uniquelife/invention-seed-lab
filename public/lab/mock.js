@@ -4,7 +4,7 @@
   const snap = (c) => ({ docs: Object.entries(data[c] || {}).map(([id, d]) => ({ id, exists: true, data: () => Object.freeze({ ...d }) })) });
   const fire = (c) => (subs[c] || []).forEach((f) => setTimeout(() => f(snap(c)), 30));
   const db = {
-    doc: (p) => { const [c, id] = p.split("/"); return { set: async (d) => { if (new TextEncoder().encode(JSON.stringify(d)).length > 262144) throw { code: "too_large" }; (data[c] ||= {})[id] = JSON.parse(JSON.stringify(d)); fire(c); }, delete: async () => { delete (data[c] || {})[id]; fire(c); } }; },
+    doc: (p) => { const [c, id] = p.split("/"); return { set: async (d) => { if (window.__dbfail) throw { code: "unavailable" }; if (new TextEncoder().encode(JSON.stringify(d)).length > 262144) throw { code: "too_large" }; (data[c] ||= {})[id] = JSON.parse(JSON.stringify(d)); fire(c); }, delete: async () => { delete (data[c] || {})[id]; fire(c); } }; },
     collection: (c) => ({ limit: () => ({ onSnapshot: (ok) => { (subs[c] ||= []).push(ok); setTimeout(() => ok(snap(c)), 50); return () => {}; } }) }),
   };
   const idea = (n) => ({ title: `시험 아이디어 ${n}`, category: "생활안전", problem: "비 오는 날 현관 바닥이 젖어 미끄럽다.", contradiction: "우산을 바로 접으면 빨리 들어가지만 바닥이 젖는다", triz: [{ no: 25, name: "셀프서비스", how: "떨어진 물의 무게가 받침을 당긴다" }], core: "물이 모이면 무게로 받침이 기울어 물길이 열린다.", principle: "지레와 무게중심", ideal: "", real: "가로 30센티 합판 받침", proto: ["그리기", "자르기", "붙이기", "재기"], materials: ["합판", "경첩"], cost: "약 9,000원", diff: "easy", test: "10번씩 물 무게를 재서 수건과 견준다", check: "물 50그램이면 기운다", prior: [{ name: "우산 비닐", what: "비닐을 씌운다", url: "https://example.com/a", same: "다름" }], gap: "비닐이 필요 없다", risk: "작은 양에는 안 기운다", keywords: { patent: ["우산 물받이"], winner: ["우산꽂이"], product: ["우산 물받이"] } });

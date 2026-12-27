@@ -169,7 +169,7 @@ export default function KeyFlow() {
               </div>
             </div>
             <p className="ask">{key.question}</p>
-            <Note practice={practice} example={key.practice ?? "이 열쇠는 보기가 없어요. 다 함께 생각해 봐요"}>
+            <Note practice={practice} example={key.practice}>
               떠오른 생각을 공책에 말과 그림으로 써요. 이상한 생각도 괜찮아요
             </Note>
             <div className="btns">
@@ -212,13 +212,13 @@ export default function KeyFlow() {
   );
 }
 
-function Note({ practice, example, children }: { practice: boolean; example: string; children: React.ReactNode }) {
+function Note({ practice, example, children }: { practice: boolean; example?: string; children: React.ReactNode }) {
   return (
     <div className="note">
       <Image src="/icons/notebook.webp" alt="" width={44} height={44} />
       <div>
         <strong>{children}</strong>
-        {practice ? <p>예: {example}</p> : null}
+        {practice ? <p>{example ? `예: ${example}` : "젖은 신발이라면 어떻게 할까? 다 함께 생각해 봐요"}</p> : null}
       </div>
     </div>
   );

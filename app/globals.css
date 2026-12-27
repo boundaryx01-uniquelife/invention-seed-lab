@@ -31,6 +31,9 @@ h1, h2, p, ol, ul {
 ol, ul {
   list-style: none;
 }
+h1, h2, .big, .ask, .say, .cards span, .tab, .places li {
+  text-wrap: balance;
+}
 h1:focus {
   outline: none;
 }

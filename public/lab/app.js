@@ -561,7 +561,7 @@ const lostP = (p) => triesOf(p.idea).find((t) => t.prob === p.id && lostTo(t));
 const stTag = (p) => { const s = stOf(p), t = !PASS.includes(s) && lostP(p); return (s === "open" ? "" : `<span class="b ${ST[s]?.[1]}">${ST[s]?.[0]}</span>`) + (t ? `<span class="b rose">${tie(t) ? "공짜 방법과 같았어요" : "공짜 방법에 졌어요"} (${esc(num2(t, t.val))} 대 ${esc(num2(t, t.fval))})</span>` : ""); };
 function labProbs(i, ps) {
   const mine = `<details class="own"><summary>내가 걱정하는 점 적기</summary><textarea id="d-prob" data-d="myProb" rows="2" placeholder="예: 비 오는 날에도 될까?">${esc(S.draft.myProb || "")}</textarea><button data-a="addProb">문제점에 넣기</button></details>`;
-  const say1 = `<p class="dim">심사에서 떨어질 만한 까닭을 먼저 찾아 하나씩 풀어요. 하나를 고르면 고칠 길 3개와 5분에서 30분짜리 작은 시험이 나와요. 다 풀면 결과가 '대회 준비 한 장'에 모여요.</p>`;
+  const say1 = `<p class="dim">심사에서 떨어질 만한 까닭을 먼저 찾아 하나씩 풀어요. 하나를 고르면 고칠 길 3개와 5분에서 25분짜리 작은 시험이 나와요. 다 풀면 결과가 '대회 준비 한 장'에 모여요.</p>`;
   if (!ps.length) return `<h2>이 아이디어의 문제점 찾기</h2>${say1}<button class="p big" data-a="findProbs">${ic("sparkles")}AI로 문제점 3개 찾기</button>${arr(i.ai?.judges).length ? `<button data-a="judgeProbs">AI 심사에서 나온 걱정으로 바로 시작하기</button>` : ""}${mine}`;
   const sel = S.probs.get(S.sel)?.idea === i.id ? S.sel : (openOf(i.id)[0] || ps[0]).id, on = S.probs.get(sel);
   return `<h2>먼저 풀 문제점을 골라 주세요 <small>${tally(i.id)}</small></h2>${say1}<div class="pk" role="group" aria-label="문제점">${ps.map((p) => `<button data-a="sel" data-id="${esc(p.id)}" aria-pressed="${p.id === sel}"><b>${esc(p.text)}</b><span class="tags"><span class="b violet">${esc(p.kind)}</span>${sureTag(p)}${stTag(p)}</span></button>`).join("")}</div>
